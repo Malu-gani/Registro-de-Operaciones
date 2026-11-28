@@ -60,14 +60,35 @@ function formatCantidad(valor: number) {
 const MENSAJE_FECHA_INVALIDA =
   "La fecha de salida no puede ser anterior a la de entrada.";
 
+/**
+ * Rechazos de las RPC que indican que la pantalla quedó desactualizada: la
+ * acción ya se había hecho (desde otra pestaña o dispositivo).
+ */
+const MENSAJES_YA_RESUELTO = {
+  OPERACION_YA_CERRADA:
+    "Esta operación ya había sido cerrada. Este intento no modificó sus saldos.",
+  PLAZO_YA_LIQUIDADO:
+    "Este plazo fijo ya había sido liquidado. Este intento no modificó sus saldos.",
+};
+
+function mensajeYaResuelto(error: unknown): string | null {
+  const msg = error instanceof Error ? error.message : "";
+  const codigo = Object.keys(MENSAJES_YA_RESUELTO).find((c) => msg.includes(c));
+  return codigo
+    ? MENSAJES_YA_RESUELTO[codigo as keyof typeof MENSAJES_YA_RESUELTO]
+    : null;
+}
+
 function CerrarOperacionModal({
   trade,
   onClose,
+  onYaResuelto,
 }: {
   trade: Trade;
   onClose: () => void;
+  onYaResuelto: (mensaje: string) => void;
 }) {
-  const { closeTradePartial } = useTrades();
+  const { closeTradePartial, recargar } = useTrades();
   const { refrescar } = useCuentas();
   const permiteCierreParcial = trade.tipoActivo === "acciones";
   const [precioSalida, setPrecioSalida] = useState("");
@@ -125,6 +146,15 @@ function CerrarOperacionModal({
       await refrescar();
       onClose();
     } catch (e) {
+      const yaResuelto = mensajeYaResuelto(e);
+      if (yaResuelto) {
+        // El aviso lo muestra la página: al recargar, la tabla (y con ella este
+        // diálogo) se desmonta.
+        onYaResuelto(yaResuelto);
+        onClose();
+        await Promise.all([recargar(), refrescar()]);
+        return;
+      }
       const msg = e instanceof Error ? e.message : "Error al cerrar la operación";
       setError(
         msg.includes("FECHA_FUTURA")
@@ -254,12 +284,14 @@ function TablaOperacionesAbiertas({
   subTipoActivo,
   mensajeVacio,
   filtroDireccion = false,
+  onYaResuelto,
 }: {
   tipoActivo: TipoActivo;
   subTipoActivo?: SubTipoAccion | SubTipoCrypto;
   mensajeVacio: string;
   /** Muestra chips Long/Short (solo aplica a Cripto futuros). */
   filtroDireccion?: boolean;
+  onYaResuelto: (mensaje: string) => void;
 }) {
   const { trades, loading, error } = useTrades();
   const [tradeACerrar, setTradeACerrar] = useState<Trade | null>(null);
@@ -457,6 +489,7 @@ function TablaOperacionesAbiertas({
         <CerrarOperacionModal
           trade={tradeACerrar}
           onClose={() => setTradeACerrar(null)}
+          onYaResuelto={onYaResuelto}
         />
       )}
     </>
@@ -489,11 +522,13 @@ function BadgeVencido({ fechaVencimiento }: { fechaVencimiento: string }) {
 function LiquidarPlazoFijoModal({
   plazoFijo,
   onClose,
+  onYaResuelto,
 }: {
   plazoFijo: PlazoFijo;
   onClose: () => void;
+  onYaResuelto: (mensaje: string) => void;
 }) {
-  const { liquidarPlazoFijo } = usePlazosFijos();
+  const { liquidarPlazoFijo, recargar } = usePlazosFijos();
   const { refrescar } = useCuentas();
   const [cumplioLoAcordado, setCumplioLoAcordado] = useState(true);
   const [rentabilidadObtenida, setRentabilidadObtenida] = useState("");
@@ -525,6 +560,13 @@ function LiquidarPlazoFijoModal({
       await refrescar();
       onClose();
     } catch (e) {
+      const yaResuelto = mensajeYaResuelto(e);
+      if (yaResuelto) {
+        onYaResuelto(yaResuelto);
+        onClose();
+        await Promise.all([recargar(), refrescar()]);
+        return;
+      }
       setError(e instanceof Error ? e.message : "No se pudo liquidar el plazo fijo.");
     } finally {
       setLiquidando(false);
@@ -613,7 +655,11 @@ function LiquidarPlazoFijoModal({
  * ya vencidos— porque liquidar es una acción de este módulo, no de Historial
  * (ver OPS-BUG-04). "Vencido" queda como dato informativo, no como filtro.
  */
-function TablaPlazosFijosPendientes() {
+function TablaPlazosFijosPendientes({
+  onYaResuelto,
+}: {
+  onYaResuelto: (mensaje: string) => void;
+}) {
   const { plazosFijos, loading, error } = usePlazosFijos();
   const [moneda, setMoneda] = useState<FiltroMoneda>("todas");
   const [liquidando, setLiquidando] = useState<PlazoFijo | null>(null);
@@ -802,6 +848,7 @@ function TablaPlazosFijosPendientes() {
         <LiquidarPlazoFijoModal
           plazoFijo={liquidando}
           onClose={() => setLiquidando(null)}
+          onYaResuelto={onYaResuelto}
         />
       )}
     </>
@@ -827,12 +874,29 @@ export default function PosicionesAbiertasPage() {
     ? (tabParam as TabId)
     : "acciones";
   const [tab, setTab] = useState<TabId>(tabInicial);
+  const [aviso, setAviso] = useState<string | null>(null);
 
   return (
     <div className="mx-auto max-w-6xl">
       <h1 className="mb-4 text-lg font-semibold text-foreground">
         Posiciones Abiertas
       </h1>
+
+      {aviso && (
+        <div
+          role="status"
+          className="mb-4 flex items-start justify-between gap-3 rounded-lg border border-risk-yellow-border bg-risk-yellow-bg p-4 text-sm text-risk-yellow"
+        >
+          <p>{aviso}</p>
+          <button
+            type="button"
+            onClick={() => setAviso(null)}
+            className="shrink-0 font-medium underline"
+          >
+            Entendido
+          </button>
+        </div>
+      )}
 
       <div className="mb-6 flex flex-wrap gap-2 border-b border-border">
         {tabs.map((t) => (
@@ -857,6 +921,7 @@ export default function PosicionesAbiertasPage() {
           tipoActivo="acciones"
           subTipoActivo="usd"
           mensajeVacio="No tiene posiciones abiertas de Acciones en este momento."
+          onYaResuelto={setAviso}
         />
       )}
       {tab === "cedears" && (
@@ -865,6 +930,7 @@ export default function PosicionesAbiertasPage() {
           tipoActivo="acciones"
           subTipoActivo="cedear"
           mensajeVacio="No tiene posiciones abiertas de CEDEARs en este momento."
+          onYaResuelto={setAviso}
         />
       )}
       {tab === "crypto-futuros" && (
@@ -873,6 +939,7 @@ export default function PosicionesAbiertasPage() {
           tipoActivo="crypto"
           subTipoActivo="futuros"
           mensajeVacio="No tiene posiciones abiertas de Cripto futuros en este momento."
+          onYaResuelto={setAviso}
           filtroDireccion
         />
       )}
@@ -882,9 +949,10 @@ export default function PosicionesAbiertasPage() {
           tipoActivo="crypto"
           subTipoActivo="spot"
           mensajeVacio="No tiene posiciones abiertas de Cripto spot en este momento."
+          onYaResuelto={setAviso}
         />
       )}
-      {tab === "plazos-fijos" && <TablaPlazosFijosPendientes />}
+      {tab === "plazos-fijos" && <TablaPlazosFijosPendientes onYaResuelto={setAviso} />}
     </div>
   );
 }

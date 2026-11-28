@@ -1,18 +1,18 @@
 # Suite de pruebas
 
-Al 2026-11-28 son **433 pruebas**.
+Al 2026-11-28 son **440 pruebas**.
 
 | Tipo | Archivos | Pruebas al 2026-11-28 | Cierre de julio de 2026 |
 |---|---|---|---|
 | Unitarias | 17 | 236 | 186 |
-| Componentes | 3 | 22 | 18 |
+| Componentes | 4 | 29 | 18 |
 | Integración contra Postgres | 9 | 166 | 66 |
 | End-to-end | 2 | 9 | 5 |
-| **Total** | **31** | **433** | **275** |
+| **Total** | **32** | **440** | **275** |
 
-- **Fuente de las cifras actuales:** unitarias, componentes e integración,
-  corridas locales del 2026-11-28 sobre el cambio del pull request #64.
-  End-to-end, la
+- **Fuente de las cifras actuales:** unitarias y componentes, corrida local del
+  2026-11-28 con las pruebas de `PosicionesAbiertas`. Integración, corrida local
+  del mismo día sobre el cambio del pull request #64. End-to-end, la
   [corrida de CI 45674446992](https://github.com/Malu-gani/Registro-de-Operaciones/actions/runs/45674446992)
   (pull request #62, 2026-11-25); el #64 no toca esos tests.
 - **Qué se cuenta:** casos ejecutados; cada caso de una tabla (`test.each` o un
@@ -83,7 +83,8 @@ ya hay algo respondiendo en el 3100, Playwright lo reutiliza.
   importador, datos de mercado, contraseñas, rutas seguras), más las rutas
   `/api/market`, la acción de registro y las clases de layout de los
   formularios.
-- `tests/componentes/` — `useListaPaginada`, `RiskPanel` y `PasswordInput`.
+- `tests/componentes/` — `useListaPaginada`, `RiskPanel`, `PasswordInput` y la
+  página de Posiciones Abiertas ante un cierre o una liquidación ya hechos.
 - `tests/sql/` — las 6 RPC de saldos, RLS, el invariante contable, los permisos
   de tabla (migración 022) y las llamadas superpuestas sobre una misma operación
   o plazo fijo (`concurrencia.test.ts`, migración 023).
