@@ -19,6 +19,8 @@ interface PlazosFijosContextValue {
     portafolioId?: string
   ) => Promise<void>;
   liquidarPlazoFijo: (id: string, interesReal?: number) => Promise<void>;
+  /** Vuelve a leer los plazos fijos del servidor (la pantalla quedó desactualizada). */
+  recargar: () => Promise<void>;
 }
 
 const PlazosFijosContext = createContext<PlazosFijosContextValue | null>(null);
@@ -79,7 +81,7 @@ export function PlazosFijosProvider({ children }: { children: React.ReactNode })
 
   return (
     <PlazosFijosContext.Provider
-      value={{ plazosFijos, loading, error, addPlazoFijo, liquidarPlazoFijo }}
+      value={{ plazosFijos, loading, error, addPlazoFijo, liquidarPlazoFijo, recargar: cargar }}
     >
       {children}
     </PlazosFijosContext.Provider>
